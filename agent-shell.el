@@ -2376,22 +2376,30 @@ This gitignore update is a one-time operation: if the entry is later
 removed from .gitignore it will not be re-added."
   (unless (functionp agent-shell-dot-subdir-function)
     (error "agent-shell-dot-subdir-function must be set to a function"))
-  (let ((dir (funcall agent-shell-dot-subdir-function subdir)))
+  (let ((dir (funcall agent-shell-dot-subdir-function subdir))
+        (cwd (agent-shell-cwd)))
     (unless (and (stringp dir) (not (string-empty-p (string-trim dir))))
       (error "Failed to resolve agent-shell data directory (subdir: %s).  Resulting directory is not a non-empty string (dir: %s)" subdir dir))
     (unless (file-directory-p dir)
       (make-directory dir t)
-      (agent-shell--ensure-gitignore (agent-shell-cwd)))
+      (agent-shell--ensure-gitignore dir cwd))
     dir))
 
-(defun agent-shell--ensure-gitignore (project-root)
-  "If .agent-shell/ is not ignored under PROJECT-ROOT, add it to .gitignore."
+(defun agent-shell--ensure-gitignore (dir project-root)
+  "If DIR is within the git repo containing PROJECT-ROOT, ensure it is ignored.
+Adds the top-level ancestor of DIR under the git root to the git root's
+.gitignore if not already ignored."
   (condition-case nil
       (when-let* (((eq 'Git (vc-responsible-backend project-root t)))
-                  (default-directory project-root)
+                  (git-root (vc-call-backend 'Git 'root project-root))
+                  ((file-in-directory-p dir git-root))
+                  (top-level-name (car (split-string
+                                        (file-relative-name dir git-root)
+                                        "/")))
+                  (default-directory git-root)
                   ((not (zerop (process-file "git" nil nil nil
-                                             "check-ignore" "-q" ".agent-shell")))))
-        (vc-ignore "/.agent-shell/" project-root))
+                                             "check-ignore" "-q" top-level-name)))))
+        (vc-ignore (concat "/" top-level-name "/") git-root))
     (error nil)))
 
 (cl-defun agent-shell--capture-screenshot (&key destination-dir)
