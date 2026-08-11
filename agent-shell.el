@@ -2033,6 +2033,8 @@ copy depending on selection direction."
   "<backtab>" #'agent-shell-previous-item
   "n" #'agent-shell-next-item
   "p" #'agent-shell-previous-item
+  "u" #'agent-shell-parent-item
+  "d" #'agent-shell-first-child-item
   "r" #'agent-shell-quote-region
   "C-<tab>" #'agent-shell-cycle-session-mode
   "C-c C-c" #'agent-shell-interrupt
@@ -5058,6 +5060,52 @@ insert the character instead."
         (goto-char next-pos)
         (when (eq next-pos prompt-pos)
           (comint-skip-prompt)))))))
+
+(defun agent-shell-parent-item ()
+  "Go to the parent of the item at point.
+
+The parent is the group header (e.g. \"Thought, ran n commands\") that
+the item at point belongs to.  No-op with a message when the item at
+point is already top-level or point is on no item.  If point is at the
+input prompt and a character key was pressed, insert the character
+instead."
+  (declare (modes agent-shell-mode))
+  (interactive)
+  (unless (derived-mode-p 'agent-shell-mode)
+    (error "Not in a shell"))
+  (if (and (not (shell-maker-busy))
+           (shell-maker-point-at-last-prompt-p)
+           (integerp last-command-event)
+           (> (length (this-command-keys-vector)) 0)
+           ;; Ensure invoked using a key binding.
+           (eq (key-binding (this-command-keys-vector)) this-command))
+      ;; At prompt, insert character.
+      (self-insert-command 1)
+    (unless (agent-shell-ui-parent-block)
+      (message "No parent item"))))
+
+(defun agent-shell-first-child-item ()
+  "Go to the first child of the item at point.
+
+The item at point must be a group header (e.g. \"Thought, ran n
+commands\"); its first member is expanded into view if needed.  No-op
+with a message when point is not on a group header or the group has
+no members.  If point is at the input prompt and a character key was
+pressed, insert the character instead."
+  (declare (modes agent-shell-mode))
+  (interactive)
+  (unless (derived-mode-p 'agent-shell-mode)
+    (error "Not in a shell"))
+  (if (and (not (shell-maker-busy))
+           (shell-maker-point-at-last-prompt-p)
+           (integerp last-command-event)
+           (> (length (this-command-keys-vector)) 0)
+           ;; Ensure invoked using a key binding.
+           (eq (key-binding (this-command-keys-vector)) this-command))
+      ;; At prompt, insert character.
+      (self-insert-command 1)
+    (unless (agent-shell-ui-first-child-block)
+      (message "No child item"))))
 
 (cl-defun agent-shell-make-environment-variables (&rest vars &key inherit-env load-env &allow-other-keys)
   "Return VARS in the form expected by `process-environment'.
@@ -10004,7 +10052,9 @@ with ON-SUCCESS function."
   "Transient menu for `agent-shell' commands."
   [["Navigation"
     ("<tab>" "Next item" agent-shell-next-item :transient t)
-    ("<backtab>" "Previous item" agent-shell-previous-item :transient t)]
+    ("<backtab>" "Previous item" agent-shell-previous-item :transient t)
+    ("u" "Parent item" agent-shell-parent-item :transient t)
+    ("d" "First child item" agent-shell-first-child-item :transient t)]
    ["Insert"
     ("!" "Shell command" agent-shell-insert-shell-command-output :transient t)
     ("@" "File" agent-shell-insert-file :transient t)

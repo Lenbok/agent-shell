@@ -1610,6 +1610,45 @@ block's beginning instead of the previous block."
       (goto-char found)
       found)))
 
+(defun agent-shell-ui-parent-block ()
+  "Jump to the parent group header of the fragment at point.
+
+Return the header's start position, or nil when the enclosing fragment
+has no parent group (already top-level) or point is on no fragment."
+  (interactive)
+  (when-let* ((found (save-mark-and-excursion
+                       (when-let* ((enclosing (agent-shell-ui--enclosing-fragment-position))
+                                   (state (get-text-property enclosing 'agent-shell-ui-state))
+                                   (group-id (map-elt state :group-id))
+                                   (header (agent-shell-ui--group-header-range group-id)))
+                         (map-elt header :start)))))
+    (deactivate-mark)
+    (goto-char found)
+    found))
+
+(defun agent-shell-ui-first-child-block ()
+  "Jump to the first child fragment of the group header at point.
+
+Expands the group first if it is collapsed.  Return the child's start
+position, or nil when point is not on a group header or the group has
+no members."
+  (interactive)
+  (when-let* ((found (save-mark-and-excursion
+                       (when-let* ((enclosing (agent-shell-ui--enclosing-fragment-position))
+                                   (state (get-text-property enclosing 'agent-shell-ui-state))
+                                   ((eq (map-elt state :kind) 'group))
+                                   (group-id (map-elt state :qualified-id)))
+                         (when (map-elt state :collapsed)
+                           (let ((inhibit-read-only t)
+                                 (buffer-undo-list t))
+                             (agent-shell-ui--set-group-collapsed group-id nil)))
+                         (map-elt (car (agent-shell-ui--group-children
+                                       :group-qualified-id group-id))
+                                  :start)))))
+    (deactivate-mark)
+    (goto-char found)
+    found))
+
 (defun agent-shell--add-text-properties (string &rest properties)
   "Add text PROPERTIES to entire STRING and return the propertized string.
 PROPERTIES should be a plist of property-value pairs."
