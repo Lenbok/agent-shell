@@ -840,9 +840,79 @@ navigatable block, not on the non-navigatable block's own start."
            :expanded t :navigation 'never)
           (let ((first-start (agent-shell-ui-tests--fragment-start "ns-1"))
                 (non-nav-start (agent-shell-ui-tests--fragment-start "ns-2")))
-            (goto-char (+ non-nav-start 3))
-            (should (equal (agent-shell-ui-backward-block) first-start))))
+             (goto-char (+ non-nav-start 3))
+             (should (equal (agent-shell-ui-backward-block) first-start))))
+       (kill-buffer buf))))
+
+;;; parent-block / first-child-block
+
+(ert-deftest agent-shell-ui-parent-block-jumps-to-group-header-test ()
+  "`agent-shell-ui-parent-block' from any member goes straight to its header.
+Unlike `agent-shell-ui-backward-block', which walks to the previous
+sibling, this jumps directly to the group header regardless of which
+member point starts on."
+  (with-temp-buffer
+    (agent-shell-ui-mode 1)
+    (dolist (id '("m1" "m2"))
+      (agent-shell-ui-update-fragment
+       (agent-shell-ui-make-fragment-model
+        :namespace-id "ns" :block-id id :group-id "grp" :group-label "Tools"
+        :label-left "run" :label-right id)
+       :navigation 'always))
+    (let ((header-start (map-elt (agent-shell-ui--group-header-range "ns-grp") :start)))
+      (goto-char (agent-shell-ui-tests--fragment-start "ns-m1"))
+      (should (equal (agent-shell-ui-parent-block) header-start))
+      (should (equal (point) header-start))
+      (goto-char (agent-shell-ui-tests--fragment-start "ns-m2"))
+      (should (equal (agent-shell-ui-parent-block) header-start))
+      (should (equal (point) header-start)))))
+
+(ert-deftest agent-shell-ui-parent-block-nil-for-top-level-fragment-test ()
+  "`agent-shell-ui-parent-block' returns nil for a fragment with no group.
+Point is left unmoved."
+  (let ((buf (agent-shell-ui-tests--make-buffer-with-fragments
+              '(((:namespace-id . "ns") (:block-id . "1")
+                 (:label-left . "First") (:body . "body one") (:expanded . t))))))
+    (unwind-protect
+        (with-current-buffer buf
+          (let ((start (agent-shell-ui-tests--fragment-start "ns-1")))
+            (goto-char start)
+            (should-not (agent-shell-ui-parent-block))
+            (should (equal (point) start))))
       (kill-buffer buf))))
+
+(ert-deftest agent-shell-ui-first-child-block-jumps-to-first-member-test ()
+  "`agent-shell-ui-first-child-block' from a header goes to its first member."
+  (with-temp-buffer
+    (agent-shell-ui-mode 1)
+    (dolist (id '("m1" "m2"))
+      (agent-shell-ui-update-fragment
+       (agent-shell-ui-make-fragment-model
+        :namespace-id "ns" :block-id id :group-id "grp" :group-label "Tools"
+        :label-left "run" :label-right id)
+       :expanded t :navigation 'always))
+    (let ((header-start (map-elt (agent-shell-ui--group-header-range "ns-grp") :start))
+          (member-start (agent-shell-ui-tests--fragment-start "ns-m1")))
+      (goto-char header-start)
+      (should (equal (agent-shell-ui-first-child-block) member-start))
+      (should (equal (point) member-start)))))
+
+(ert-deftest agent-shell-ui-first-child-block-expands-collapsed-group-test ()
+  "`agent-shell-ui-first-child-block' expands a collapsed group to reach its member."
+  (with-temp-buffer
+    (agent-shell-ui-mode 1)
+    (agent-shell-ui-update-fragment
+     (agent-shell-ui-make-fragment-model
+      :namespace-id "ns" :block-id "m1" :group-id "grp" :group-label "Tools"
+      :group-expanded nil :label-left "run" :label-right "a")
+     :navigation 'always)
+    (let ((header-start (map-elt (agent-shell-ui--group-header-range "ns-grp") :start))
+          (member-start (agent-shell-ui-tests--fragment-start "ns-m1")))
+      (should (get-text-property member-start 'invisible))
+      (goto-char header-start)
+      (should (equal (agent-shell-ui-first-child-block) member-start))
+      (should (equal (point) member-start))
+      (should-not (get-text-property member-start 'invisible)))))
 
 (ert-deftest agent-shell-ui-left-label-recolor-without-text-change-test ()
   "A left label that changes only its face is still redrawn.
